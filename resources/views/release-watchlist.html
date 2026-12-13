@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Laravel Rust Release Watchlist</title>
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400">
+    <style>
+        :root {
+            --bg: #fafaf9;
+            --surface: #ffffff;
+            --border: #e7e5e4;
+            --text: #1c1917;
+            --muted: #78716c;
+            --accent: #f53003;
+            --accent-soft: #fff2ee;
+            --ok: #16a34a;
+            --warn-soft: #fafaf9;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0c0a09;
+                --surface: #1c1917;
+                --border: #292524;
+                --text: #f5f5f4;
+                --muted: #a8a29e;
+                --accent: #ff6a45;
+                --accent-soft: #2a1510;
+                --ok: #4ade80;
+                --warn-soft: #171412;
+            }
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        main {
+            max-width: 44rem;
+            margin: 0 auto;
+            padding: 4rem 1.5rem;
+        }
+
+        header { margin-bottom: 2.5rem; }
+
+        .eyebrow {
+            margin: 0 0 0.5rem;
+            color: var(--accent);
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            margin: 0;
+            font-family: 'Instrument Serif', ui-serif, Georgia, serif;
+            font-size: clamp(2.25rem, 6vw, 3rem);
+            font-weight: 400;
+            line-height: 1.1;
+            letter-spacing: -0.01em;
+        }
+
+        .lede {
+            margin: 0.75rem 0 0;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        .list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.875rem;
+            box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+            overflow: hidden;
+        }
+
+        .row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 1.125rem 1.25rem;
+        }
+
+        .row + .row { border-top: 1px solid var(--border); }
+
+        .repo {
+            display: flex;
+            align-items: center;
+            gap: 0.875rem;
+            min-width: 0;
+        }
+
+        .avatar {
+            flex: none;
+            width: 2.25rem;
+            height: 2.25rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border);
+            background: var(--bg);
+        }
+
+        .repo-name {
+            margin: 0;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .repo-name a { color: inherit; text-decoration: none; }
+        .repo-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+        .meta {
+            margin: 0.125rem 0 0;
+            color: var(--muted);
+            font-size: 0.875rem;
+        }
+
+        .tag {
+            flex: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.375rem 0.75rem;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: var(--surface);
+            color: var(--text);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            text-decoration: none;
+            transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+        }
+
+        .tag:hover {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .dot {
+            width: 0.4375rem;
+            height: 0.4375rem;
+            border-radius: 50%;
+            background: var(--ok);
+        }
+
+        .tag.unavailable {
+            background: var(--warn-soft);
+            color: var(--muted);
+            font-family: inherit;
+            font-weight: 400;
+        }
+
+        .tag.unavailable .dot { background: var(--muted); }
+
+        footer {
+            margin-top: 1.5rem;
+            color: var(--muted);
+            font-size: 0.8125rem;
+            text-align: center;
+        }
+
+        @media (max-width: 30rem) {
+            .row { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <p class="eyebrow">Release Watchlist</p>
+            <h1>Laravel for Rust</h1>
+            <p class="lede">The latest tagged releases across the packages we follow.</p>
+        </header>
+
+        <ul class="list">
+            {% for row in rows %}
+            {% set owner = (row.repo|split("/")|first) %}
+            <li class="row">
+                <div class="repo">
+                    <img class="avatar" src="https://github.com/{{ owner }}.png?size=72" alt="" loading="lazy">
+                    <div>
+                        <p class="repo-name">
+                            <a href="https://github.com/{{ row.repo }}">{{ row.repo }}</a>
+                        </p>
+                        {% if row.release %}
+                        <p class="meta">
+                            Released
+                            <time datetime="{{ row.release.published_at }}" title="{{ row.release.published_at|date('%b %-d, %Y at %H:%M UTC') }}">{{ row.release.published_at|for_humans }}</time>
+                        </p>
+                        {% else %}
+                        <p class="meta">Release unavailable</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if row.release %}
+                <a class="tag" href="{{ row.release.html_url }}">
+                    <span class="dot"></span>{{ row.release.tag_name }}
+                </a>
+                {% else %}
+                <span class="tag unavailable"><span class="dot"></span>Unknown</span>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+
+        <footer>Data from GitHub · refreshed every 5 minutes</footer>
+    </main>
+</body>
+</html>
