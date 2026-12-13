@@ -1,5 +1,29 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
+## Release Watchlist
+
+This app shows the latest GitHub release for each repository on a watchlist. Visit `/releases` to see the list.
+
+### Adding a repository
+
+The form at the top of `/releases` adds a GitHub repository to the watchlist. Enter it as `owner/repo`, for example `laravel/rust`, and choose **Add repository**.
+
+- Only the `owner/repo` form is accepted. A bare owner, a full GitHub URL, or a name ending in `/.` or `/..` is sent back with an error under the field.
+- The name is lower-cased before it's saved, so `Laravel/Rust` and `laravel/rust` are the same repository. Adding a repository that's already on the list does nothing.
+- Repositories are stored in the `watched_repositories` table and listed alphabetically.
+
+### How releases are loaded
+
+For each repository the page asks the GitHub API for the latest release and caches the answer for 5 minutes. If GitHub can't be reached, or the repository has no releases, its row shows "Release unavailable" and the other rows still load.
+
+### Running the tests
+
+```sh
+cargo test --test watchlist
+```
+
+The tests fake GitHub's responses, so they don't need network access.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
