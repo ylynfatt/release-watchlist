@@ -2,12 +2,8 @@ use laravel::http::client;
 use laravel::prelude::*;
 use laravel::view::View;
 use serde::{Deserialize, Serialize};
-
-const REPOS: [&str; 3] = [
-    "laravel/rust",
-    "spatie/laravel-permission-rust",
-    "harris21/laravel-fuse-rust",
-];
+use laravel::model::create;
+use crate::models::WatchedRepository;
 
 #[derive(Deserialize, Serialize)]
 struct Release {
@@ -18,7 +14,7 @@ struct Release {
 
 #[derive(Serialize)]
 struct WatchlistRow {
-    repo: &'static str,
+    repo: String,
     release: Option<Release>,
 }
 
@@ -39,19 +35,44 @@ async fn latest_release(repo: &str) -> laravel::Result<Release> {
     .await
 }
 
-pub async fn index() -> View {
+pub async fn index() -> laravel::Result<View> {
+    let repos = WatchedRepository::query()
+        .order_by(WatchedRepository::slug)
+        .get()
+        .await?;
     let mut rows = Vec::new();
 
-    for repo in REPOS {
-        let release = match latest_release(repo).await {
+    for repo in repos {
+        let release = match latest_release(&repo.slug).await {
             Ok(release) => Some(release),
             Err(error) => {
-                tracing::warn!(repo, error = %error, "Could not load GitHub release");
+                tracing::warn!(repo = %repo.slug, error = %error, "Could not load GitHub release");
                 None
             }
         };
-        rows.push(WatchlistRow { repo, release });
+        rows.push(WatchlistRow {
+            repo: repo.slug,
+            release,
+        });
     }
 
-    view("release-watchlist", data! { rows })
+    Ok(view("release-watchlist", data! { rows }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct StoreRepository {
+    #[transform(lowercase)]
+    #[validate(required, regex(r"\A[a-z0-9-]{1,39}/[a-z0-9_.-]{1,100}\z"), not_regex(r"/\.{1,2}\z"))]
+    slug: String,
+}
+
+pub async fn store(Valid(input): Valid<StoreRepository>) -> laravel::Result<Redirect> {
+    WatchedRepository::first_or_create(
+        WatchedRepository::slug.eq(input.slug),
+        create!(WatchedRepository { .. }),
+    )
+    .await?;
+
+    Ok(Redirect::to("/releases"))
 }

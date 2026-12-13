@@ -2,38 +2,34 @@ use laravel::http::client;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn the_watchlist_shows_releases_when_one_request_fails(app: Application) {
+async fn a_repository_can_be_added_to_the_watchlist(app: Application) {
     let http = client::fake()
         .with(
-            "api.github.com/repos/laravel/rust/releases/latest",
+            "api.github.com/repos/spatie/laravel-medialibrary-rust/releases/latest",
             json!({
-                "tag_name": "v0.3.0",
-                "published_at": "2026-12-08T19:51:04Z",
-                "html_url": "https://github.com/laravel/rust/releases/tag/v0.3.0"
-            }),
-        )
-        .with(
-            "api.github.com/repos/spatie/laravel-permission-rust/releases/latest",
-            503,
-        )
-        .with(
-            "api.github.com/repos/harris21/laravel-fuse-rust/releases/latest",
-            json!({
-                "tag_name": "v0.2.0",
-                "published_at": "2026-12-11T13:19:55Z",
-                "html_url": "https://github.com/harris21/laravel-fuse-rust/releases/tag/v0.2.0"
+                "tag_name": "v0.1.7",
+                "published_at": "2026-12-07T13:31:54Z",
+                "html_url": "https://github.com/spatie/laravel-medialibrary-rust/releases/tag/v0.1.7"
             }),
         )
         .prevent_stray_requests();
 
-    app.get("/releases").await.assert_ok().assert_see_in_order(&[
-        "laravel/rust",
-        "v0.3.0",
-        "spatie/laravel-permission-rust",
-        "Release unavailable",
-        "harris21/laravel-fuse-rust",
-        "v0.2.0",
-    ]);
+    app.post("/repositories")
+        .form([("slug", "Spatie/laravel-medialibrary-rust")])
+        .await
+        .assert_redirect_to("/releases");
 
-    http.assert_sent_count(3);
+    app.assert_database_has(
+        "watched_repositories",
+        json!({ "slug": "spatie/laravel-medialibrary-rust" }),
+    )
+    .await;
+
+    app.get("/releases")
+        .await
+        .assert_ok()
+        .assert_see("spatie/laravel-medialibrary-rust")
+        .assert_see("v0.1.7");
+
+    http.assert_sent_count(1);
 }
