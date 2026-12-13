@@ -1,5 +1,54 @@
+use app::models::WatchedRepository;
 use laravel::http::client;
+use laravel::model::create;
 use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn the_watchlist_shows_releases_when_one_request_fails(app: Application) -> laravel::Result<()> {
+    for slug in [
+        "laravel/rust",
+        "spatie/laravel-permission-rust",
+        "harris21/laravel-fuse-rust",
+    ] {
+        create!(WatchedRepository { slug }).await?;
+    }
+
+    let http = client::fake()
+        .with(
+            "api.github.com/repos/laravel/rust/releases/latest",
+            json!({
+                "tag_name": "v0.3.0",
+                "published_at": "2026-12-08T19:51:04Z",
+                "html_url": "https://github.com/laravel/rust/releases/tag/v0.3.0"
+            }),
+        )
+        .with(
+            "api.github.com/repos/spatie/laravel-permission-rust/releases/latest",
+            503,
+        )
+        .with(
+            "api.github.com/repos/harris21/laravel-fuse-rust/releases/latest",
+            json!({
+                "tag_name": "v0.2.0",
+                "published_at": "2026-12-11T13:19:55Z",
+                "html_url": "https://github.com/harris21/laravel-fuse-rust/releases/tag/v0.2.0"
+            }),
+        )
+        .prevent_stray_requests();
+
+    app.get("/releases").await.assert_ok().assert_see_in_order(&[
+        "harris21/laravel-fuse-rust",
+        "v0.2.0",
+        "laravel/rust",
+        "v0.3.0",
+        "spatie/laravel-permission-rust",
+        "Release unavailable",
+    ]);
+
+    http.assert_sent_count(3);
+
+    Ok(())
+}
 
 #[laravel::test]
 async fn a_repository_can_be_added_to_the_watchlist(app: Application) {
@@ -32,4 +81,29 @@ async fn a_repository_can_be_added_to_the_watchlist(app: Application) {
         .assert_see("v0.1.7");
 
     http.assert_sent_count(1);
+}
+
+#[laravel::test]
+async fn adding_a_watched_repository_again_does_not_duplicate_it(app: Application) {
+    for slug in ["laravel/rust", "Laravel/Rust"] {
+        app.post("/repositories")
+            .form([("slug", slug)])
+            .await
+            .assert_redirect_to("/releases");
+    }
+
+    app.assert_database_count("watched_repositories", 1).await;
+}
+
+#[laravel::test]
+async fn repositories_must_be_an_owner_and_name(app: Application) {
+    for slug in ["", "laravel", "laravel/..", "https://github.com/laravel/rust"] {
+        app.post("/repositories")
+            .from("/releases")
+            .form([("slug", slug)])
+            .await
+            .assert_redirect_back_with_errors(&["slug"]);
+    }
+
+    app.assert_database_empty("watched_repositories").await;
 }
