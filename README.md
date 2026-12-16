@@ -16,6 +16,16 @@ laravel db:seed
 
 Then sign in as `test@example.com` with the password `password`.
 
+#### Creating a user
+
+On a deployed copy, don't use the seeder, since its password is public. Create users with the `user:create` command instead:
+
+```sh
+laravel user:create --name "Taylor Otwell" --email taylor@example.com
+```
+
+Leave out `--name` or `--email` and the command asks for them. It always asks for the password, with hidden input, and asks you to type it again to confirm. Passwords need at least 8 characters. The command refuses an invalid email address or one that already has a user. Because it needs someone to type the password, it has to be run in an interactive terminal.
+
 ### Adding a repository
 
 Once signed in, the form at the top of `/releases` adds a GitHub repository to the watchlist. Enter it as `owner/repo`, for example `laravel/rust`, and choose **Add repository**.
