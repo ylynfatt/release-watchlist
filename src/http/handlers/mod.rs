@@ -1,2 +1,3 @@
-pub mod welcome;
+pub mod session;
 pub mod watchlist;
+pub mod welcome;
