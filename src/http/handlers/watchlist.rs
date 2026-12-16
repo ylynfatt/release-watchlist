@@ -3,6 +3,7 @@ use laravel::config::Section;
 use laravel::http::client;
 use laravel::model::create;
 use laravel::prelude::*;
+use laravel::task;
 use laravel::view::View;
 use serde::{Deserialize, Serialize};
 
@@ -55,9 +56,8 @@ pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result
         .order_by(WatchedRepository::slug)
         .get()
         .await?;
-    let mut rows = Vec::new();
-
-    for repo in repos {
+    // GitHub discourages bursts of simultaneous requests, so only a few run at once.
+    let rows = task::map(repos, 8, async |repo| {
         let release = match latest_release(&github, &repo.slug).await {
             Ok(release) => Some(release),
             Err(error) => {
@@ -65,12 +65,14 @@ pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result
                 None
             }
         };
-        rows.push(WatchlistRow {
+
+        Ok::<_, laravel::Error>(WatchlistRow {
             id: repo.id,
             repo: repo.slug,
             release,
-        });
-    }
+        })
+    })
+    .await?;
 
     Ok(view("release-watchlist", data! { rows, user }))
 }

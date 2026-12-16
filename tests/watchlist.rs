@@ -274,3 +274,45 @@ async fn guests_see_the_watchlist_without_controls(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn releases_for_more_repositories_than_run_at_once_keep_their_order(app: Application) -> laravel::Result<()> {
+    let slugs: Vec<String> = (0..10).map(|n| format!("owner/repo-{n:02}")).collect();
+    let mut http = client::fake();
+
+    for (n, slug) in slugs.iter().enumerate() {
+        create!(WatchedRepository { slug: slug.as_str() }).await?;
+
+        let url = format!("api.github.com/repos/{slug}/releases/latest");
+        http = if n == 4 {
+            http.with(&url, 503)
+        } else {
+            http.with(
+                &url,
+                json!({
+                    "tag_name": format!("v{n}.0.0"),
+                    "published_at": "2026-12-08T19:51:04Z",
+                    "html_url": format!("https://github.com/{slug}/releases/tag/v{n}.0.0")
+                }),
+            )
+        };
+    }
+    let http = http.prevent_stray_requests();
+
+    let mut expected = Vec::new();
+    for (n, slug) in slugs.iter().enumerate() {
+        expected.push(slug.clone());
+        expected.push(if n == 4 {
+            "Release unavailable".to_string()
+        } else {
+            format!("v{n}.0.0")
+        });
+    }
+    let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+
+    app.get("/releases").await.assert_ok().assert_see_in_order(&expected);
+
+    http.assert_sent_count(10);
+
+    Ok(())
+}
