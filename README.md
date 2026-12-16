@@ -12,6 +12,10 @@ The form at the top of `/releases` adds a GitHub repository to the watchlist. En
 - The name is lower-cased before it's saved, so `Laravel/Rust` and `laravel/rust` are the same repository. Adding a repository that's already on the list does nothing.
 - Repositories are stored in the `watched_repositories` table and listed alphabetically.
 
+### Removing a repository
+
+Each row has a **×** button that stops watching that repository. It deletes the repository from the list and clears its cached release, so adding it again later fetches the latest release fresh.
+
 ### How releases are loaded
 
 For each repository the page asks the GitHub API for the latest release and caches the answer for 5 minutes. If GitHub can't be reached, or the repository has no releases, its row shows "Release unavailable" and the other rows still load.
