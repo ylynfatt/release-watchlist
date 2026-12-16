@@ -154,3 +154,59 @@ async fn github_requests_are_anonymous_without_a_token(app: Application) -> lara
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_repository_can_be_removed_from_the_watchlist(app: Application) -> laravel::Result<()> {
+    let repository = create!(WatchedRepository { slug: "laravel/rust" }).await?;
+
+    app.delete(format!("/repositories/{}", repository.id))
+        .await
+        .assert_redirect_to("/releases");
+
+    app.assert_database_empty("watched_repositories").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_an_unknown_repository_is_not_found(app: Application) {
+    app.delete("/repositories/999").await.assert_not_found();
+}
+
+#[laravel::test]
+async fn each_watched_repository_has_a_remove_button(app: Application) -> laravel::Result<()> {
+    let repository = create!(WatchedRepository { slug: "laravel/rust" }).await?;
+    let _http = client::fake()
+        .with("api.github.com/repos/laravel/rust/releases/latest", 404)
+        .prevent_stray_requests();
+
+    app.get("/releases")
+        .await
+        .assert_ok()
+        .assert_see(&format!(r#"action="/repositories/{}""#, repository.id))
+        .assert_see(r#"aria-label="Stop watching laravel/rust""#);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_removed_repository_is_fetched_fresh_when_added_again(app: Application) -> laravel::Result<()> {
+    let http = view_watchlist_of_one(&app).await?;
+    let repository = WatchedRepository::query()
+        .first()
+        .await?
+        .expect("repository was created");
+
+    app.delete(format!("/repositories/{}", repository.id))
+        .await
+        .assert_redirect_to("/releases");
+    app.post("/repositories")
+        .form([("slug", "laravel/rust")])
+        .await
+        .assert_redirect_to("/releases");
+    app.get("/releases").await.assert_ok().assert_see("v0.3.0");
+
+    http.assert_sent_count(2);
+
+    Ok(())
+}

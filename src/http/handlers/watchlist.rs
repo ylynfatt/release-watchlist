@@ -17,12 +17,17 @@ struct Release {
 
 #[derive(Serialize)]
 struct WatchlistRow {
+    id: u64,
     repo: String,
     release: Option<Release>,
 }
 
+fn release_cache_key(repo: &str) -> String {
+    format!("watchlist:release:{repo}")
+}
+
 async fn latest_release(github: &GitHub, repo: &str) -> laravel::Result<Release> {
-    let key = format!("watchlist:release:{repo}");
+    let key = release_cache_key(repo);
 
     laravel::cache::remember(&key, 5.minutes(), async || {
         let url = format!("https://api.github.com/repos/{repo}/releases/latest");
@@ -58,6 +63,7 @@ pub async fn index(github: Section<GitHub>) -> laravel::Result<View> {
             }
         };
         rows.push(WatchlistRow {
+            id: repo.id,
             repo: repo.slug,
             release,
         });
@@ -80,6 +86,13 @@ pub async fn store(Valid(input): Valid<StoreRepository>) -> laravel::Result<Redi
         create!(WatchedRepository { .. }),
     )
     .await?;
+
+    Ok(Redirect::to("/releases"))
+}
+
+pub async fn destroy(repository: WatchedRepository) -> laravel::Result<Redirect> {
+    laravel::cache::forget(&release_cache_key(&repository.slug)).await?;
+    repository.delete().await?;
 
     Ok(Redirect::to("/releases"))
 }
