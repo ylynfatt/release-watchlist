@@ -1,3 +1,4 @@
+use laravel::auth::Auth;
 use laravel::config::Section;
 use laravel::http::client;
 use laravel::model::create;
@@ -6,7 +7,7 @@ use laravel::view::View;
 use serde::{Deserialize, Serialize};
 
 use crate::config::services::GitHub;
-use crate::models::WatchedRepository;
+use crate::models::{User, WatchedRepository};
 
 #[derive(Deserialize, Serialize)]
 struct Release {
@@ -47,7 +48,9 @@ async fn latest_release(github: &GitHub, repo: &str) -> laravel::Result<Release>
     .await
 }
 
-pub async fn index(github: Section<GitHub>) -> laravel::Result<View> {
+#[laravel::auth::page(home)]
+pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result<View> {
+    let user = auth.user().await?;
     let repos = WatchedRepository::query()
         .order_by(WatchedRepository::slug)
         .get()
@@ -69,11 +72,11 @@ pub async fn index(github: Section<GitHub>) -> laravel::Result<View> {
         });
     }
 
-    Ok(view("release-watchlist", data! { rows }))
+    Ok(view("release-watchlist", data! { rows, user }))
 }
 
 #[laravel::input]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct StoreRepository {
     #[transform(lowercase)]
     #[validate(required, regex(r"\A[a-z0-9-]{1,39}/[a-z0-9_.-]{1,100}\z"), not_regex(r"/\.{1,2}\z"))]

@@ -1,13 +1,22 @@
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::watchlist;
-use crate::http::handlers::welcome;
+use crate::http::handlers::{session, watchlist, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route.get("/releases", watchlist::index);
-    route.post("/repositories", watchlist::store);
-    route.delete("/repositories/{watched_repository}", watchlist::destroy);
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", session::create);
+        route.post("/login", session::store);
+    });
+
+    route.middleware(Authenticate).group(|route| {
+        route.post("/repositories", watchlist::store);
+        route.delete("/repositories/{watched_repository}", watchlist::destroy);
+        route.post("/logout", session::destroy);
+    });
 
     route.fallback(async || laravel::abort(404));
 }

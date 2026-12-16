@@ -1,0 +1,49 @@
+{% extends "layouts.watchlist" %}
+
+{% block title %}Sign in{% endblock %}
+
+{% block content %}
+        <header>
+            <p class="eyebrow">Release Watchlist</p>
+            <h1>Sign in</h1>
+            <p class="lede">Sign in to add or remove repositories on the watchlist.</p>
+        </header>
+
+        <form class="add-form stack" method="POST" action="/login">
+            {{ csrf_field() }}
+
+            <div>
+                <label for="email">Email</label>
+                <div class="field">
+                    <input class="text" id="email" name="email" type="email" value="{{ old('email') }}"
+                        autocomplete="username" required autofocus
+                        {% if error("email") %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
+                </div>
+                {% if error("email") %}
+                <p class="field-error" id="email-error">{{ error("email") }}</p>
+                {% endif %}
+            </div>
+
+            <div>
+                <label for="password">Password</label>
+                <div class="field">
+                    <input class="text" id="password" name="password" type="password"
+                        autocomplete="current-password" required
+                        {% if error("password") %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+                </div>
+                {% if error("password") %}
+                <p class="field-error" id="password-error">{{ error("password") }}</p>
+                {% endif %}
+            </div>
+
+            <label class="checkbox">
+                <input type="checkbox" name="remember" value="true"> Keep me signed in
+            </label>
+
+            <div class="field">
+                <button type="submit">Sign in</button>
+            </div>
+        </form>
+
+        <a class="back-link" href="/releases">← Back to the watchlist</a>
+{% endblock %}

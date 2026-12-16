@@ -1,4 +1,4 @@
-use app::models::WatchedRepository;
+use app::models::{User, WatchedRepository};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -51,7 +51,8 @@ async fn the_watchlist_shows_releases_when_one_request_fails(app: Application) -
 }
 
 #[laravel::test]
-async fn a_repository_can_be_added_to_the_watchlist(app: Application) {
+async fn a_repository_can_be_added_to_the_watchlist(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     let http = client::fake()
         .with(
             "api.github.com/repos/spatie/laravel-medialibrary-rust/releases/latest",
@@ -64,6 +65,7 @@ async fn a_repository_can_be_added_to_the_watchlist(app: Application) {
         .prevent_stray_requests();
 
     app.post("/repositories")
+        .acting_as(&user)
         .form([("slug", "Spatie/laravel-medialibrary-rust")])
         .await
         .assert_redirect_to("/releases");
@@ -81,24 +83,32 @@ async fn a_repository_can_be_added_to_the_watchlist(app: Application) {
         .assert_see("v0.1.7");
 
     http.assert_sent_count(1);
+
+    Ok(())
 }
 
 #[laravel::test]
-async fn adding_a_watched_repository_again_does_not_duplicate_it(app: Application) {
+async fn adding_a_watched_repository_again_does_not_duplicate_it(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     for slug in ["laravel/rust", "Laravel/Rust"] {
         app.post("/repositories")
+            .acting_as(&user)
             .form([("slug", slug)])
             .await
             .assert_redirect_to("/releases");
     }
 
     app.assert_database_count("watched_repositories", 1).await;
+
+    Ok(())
 }
 
 #[laravel::test]
-async fn repositories_must_be_an_owner_and_name(app: Application) {
+async fn repositories_must_be_an_owner_and_name(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     for slug in ["", "laravel", "laravel/..", "https://github.com/laravel/rust"] {
         app.post("/repositories")
+            .acting_as(&user)
             .from("/releases")
             .form([("slug", slug)])
             .await
@@ -106,6 +116,8 @@ async fn repositories_must_be_an_owner_and_name(app: Application) {
     }
 
     app.assert_database_empty("watched_repositories").await;
+
+    Ok(())
 }
 
 fn app_with_github_token() -> Application {
@@ -157,9 +169,11 @@ async fn github_requests_are_anonymous_without_a_token(app: Application) -> lara
 
 #[laravel::test]
 async fn a_repository_can_be_removed_from_the_watchlist(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     let repository = create!(WatchedRepository { slug: "laravel/rust" }).await?;
 
     app.delete(format!("/repositories/{}", repository.id))
+        .acting_as(&user)
         .await
         .assert_redirect_to("/releases");
 
@@ -169,28 +183,38 @@ async fn a_repository_can_be_removed_from_the_watchlist(app: Application) -> lar
 }
 
 #[laravel::test]
-async fn removing_an_unknown_repository_is_not_found(app: Application) {
-    app.delete("/repositories/999").await.assert_not_found();
+async fn removing_an_unknown_repository_is_not_found(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    app.delete("/repositories/999")
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+
+    Ok(())
 }
 
 #[laravel::test]
 async fn each_watched_repository_has_a_remove_button(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     let repository = create!(WatchedRepository { slug: "laravel/rust" }).await?;
     let _http = client::fake()
         .with("api.github.com/repos/laravel/rust/releases/latest", 404)
         .prevent_stray_requests();
 
     app.get("/releases")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_see(&format!(r#"action="/repositories/{}""#, repository.id))
-        .assert_see(r#"aria-label="Stop watching laravel/rust""#);
+        .assert_see(r#"aria-label="Stop watching laravel/rust""#)
+        .assert_see("Sign out");
 
     Ok(())
 }
 
 #[laravel::test]
 async fn a_removed_repository_is_fetched_fresh_when_added_again(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     let http = view_watchlist_of_one(&app).await?;
     let repository = WatchedRepository::query()
         .first()
@@ -198,15 +222,55 @@ async fn a_removed_repository_is_fetched_fresh_when_added_again(app: Application
         .expect("repository was created");
 
     app.delete(format!("/repositories/{}", repository.id))
+        .acting_as(&user)
         .await
         .assert_redirect_to("/releases");
     app.post("/repositories")
+        .acting_as(&user)
         .form([("slug", "laravel/rust")])
         .await
         .assert_redirect_to("/releases");
     app.get("/releases").await.assert_ok().assert_see("v0.3.0");
 
     http.assert_sent_count(2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_cannot_add_repositories(app: Application) {
+    app.post("/repositories")
+        .form([("slug", "laravel/rust")])
+        .await
+        .assert_redirect_to("/login");
+
+    app.assert_database_empty("watched_repositories").await;
+}
+
+#[laravel::test]
+async fn guests_cannot_remove_repositories(app: Application) -> laravel::Result<()> {
+    let repository = create!(WatchedRepository { slug: "laravel/rust" }).await?;
+
+    app.delete(format!("/repositories/{}", repository.id))
+        .await
+        .assert_redirect_to("/login");
+
+    app.assert_database_count("watched_repositories", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_see_the_watchlist_without_controls(app: Application) -> laravel::Result<()> {
+    let _http = view_watchlist_of_one(&app).await?;
+
+    app.get("/releases")
+        .await
+        .assert_ok()
+        .assert_see("v0.3.0")
+        .assert_see(r#"href="/login""#)
+        .assert_dont_see(r#"action="/repositories""#)
+        .assert_dont_see("Stop watching");
 
     Ok(())
 }

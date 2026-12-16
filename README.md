@@ -4,9 +4,21 @@
 
 This app shows the latest GitHub release for each repository on a watchlist. Visit `/releases` to see the list.
 
+### Signing in
+
+Anyone can view `/releases`, but only signed-in users can add or remove repositories. Guests see the list without the form or the remove buttons, and a **Sign in** link at the top of the page goes to `/login`. Failed sign-in attempts are limited to 5 a minute per email and IP address.
+
+There's no public registration. Locally, the default seeder creates a user you can sign in with:
+
+```sh
+laravel db:seed
+```
+
+Then sign in as `test@example.com` with the password `password`.
+
 ### Adding a repository
 
-The form at the top of `/releases` adds a GitHub repository to the watchlist. Enter it as `owner/repo`, for example `laravel/rust`, and choose **Add repository**.
+Once signed in, the form at the top of `/releases` adds a GitHub repository to the watchlist. Enter it as `owner/repo`, for example `laravel/rust`, and choose **Add repository**.
 
 - Only the `owner/repo` form is accepted. A bare owner, a full GitHub URL, or a name ending in `/.` or `/..` is sent back with an error under the field.
 - The name is lower-cased before it's saved, so `Laravel/Rust` and `laravel/rust` are the same repository. Adding a repository that's already on the list does nothing.
