@@ -1,8 +1,11 @@
+use laravel::config::Section;
 use laravel::http::client;
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::view::View;
 use serde::{Deserialize, Serialize};
-use laravel::model::create;
+
+use crate::config::services::GitHub;
 use crate::models::WatchedRepository;
 
 #[derive(Deserialize, Serialize)]
@@ -18,24 +21,28 @@ struct WatchlistRow {
     release: Option<Release>,
 }
 
-async fn latest_release(repo: &str) -> laravel::Result<Release> {
+async fn latest_release(github: &GitHub, repo: &str) -> laravel::Result<Release> {
     let key = format!("watchlist:release:{repo}");
 
     laravel::cache::remember(&key, 5.minutes(), async || {
         let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-        let release = client::get(url)
+        let mut request = client::get(url)
             .accept("application/vnd.github+json")
             .timeout(3.seconds())
-            .ensure_successful()
-            .await?
-            .json()?;
+            .ensure_successful();
+
+        if let Some(token) = github.token.as_deref().filter(|token| !token.is_empty()) {
+            request = request.token(token);
+        }
+
+        let release = request.await?.json()?;
 
         Ok(release)
     })
     .await
 }
 
-pub async fn index() -> laravel::Result<View> {
+pub async fn index(github: Section<GitHub>) -> laravel::Result<View> {
     let repos = WatchedRepository::query()
         .order_by(WatchedRepository::slug)
         .get()
@@ -43,7 +50,7 @@ pub async fn index() -> laravel::Result<View> {
     let mut rows = Vec::new();
 
     for repo in repos {
-        let release = match latest_release(&repo.slug).await {
+        let release = match latest_release(&github, &repo.slug).await {
             Ok(release) => Some(release),
             Err(error) => {
                 tracing::warn!(repo = %repo.slug, error = %error, "Could not load GitHub release");

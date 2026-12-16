@@ -107,3 +107,50 @@ async fn repositories_must_be_an_owner_and_name(app: Application) {
 
     app.assert_database_empty("watched_repositories").await;
 }
+
+fn app_with_github_token() -> Application {
+    app::testing::configure()
+        .with_env("GITHUB_TOKEN", "secret-token")
+        .create()
+}
+
+fn app_without_github_token() -> Application {
+    app::testing::configure().with_env("GITHUB_TOKEN", "").create()
+}
+
+async fn view_watchlist_of_one(app: &Application) -> laravel::Result<client::HttpFake> {
+    create!(WatchedRepository { slug: "laravel/rust" }).await?;
+
+    let http = client::fake()
+        .with(
+            "api.github.com/repos/laravel/rust/releases/latest",
+            json!({
+                "tag_name": "v0.3.0",
+                "published_at": "2026-12-08T19:51:04Z",
+                "html_url": "https://github.com/laravel/rust/releases/tag/v0.3.0"
+            }),
+        )
+        .prevent_stray_requests();
+
+    app.get("/releases").await.assert_ok().assert_see("v0.3.0");
+
+    Ok(http)
+}
+
+#[laravel::test(app = app_with_github_token)]
+async fn github_requests_use_the_configured_token(app: Application) -> laravel::Result<()> {
+    let http = view_watchlist_of_one(&app).await?;
+
+    http.assert_sent(|request| request.has_header("authorization", "Bearer secret-token"));
+
+    Ok(())
+}
+
+#[laravel::test(app = app_without_github_token)]
+async fn github_requests_are_anonymous_without_a_token(app: Application) -> laravel::Result<()> {
+    let http = view_watchlist_of_one(&app).await?;
+
+    http.assert_not_sent(|request| request.header("authorization").is_some());
+
+    Ok(())
+}
