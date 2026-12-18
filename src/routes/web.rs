@@ -7,6 +7,7 @@ pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route.get("/releases", watchlist::index);
     route.get("/releases.atom", feed::index);
+    route.get("/repositories/{watched_repository}", watchlist::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", session::create);

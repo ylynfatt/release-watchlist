@@ -47,7 +47,7 @@
                     <img class="avatar" src="https://github.com/{{ owner }}.png?size=72" alt="" loading="lazy">
                     <div>
                         <p class="repo-name">
-                            <a href="https://github.com/{{ row.repo }}">{{ row.repo }}</a>
+                            <a href="/repositories/{{ row.id }}">{{ row.repo }}</a>
                             {% if row.is_new %}<span class="badge-new" title="Released in the last 7 days">New</span>{% endif %}
                         </p>
                         {% if row.release %}

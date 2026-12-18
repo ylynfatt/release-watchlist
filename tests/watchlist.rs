@@ -455,9 +455,7 @@ async fn releases_from_the_last_seven_days_are_marked_new(app: Application) -> l
     let response = app.get("/releases").await;
     let html = response.assert_ok().text();
     let row = |slug: &str| {
-        let start = html
-            .find(&format!(r#"href="https://github.com/{slug}""#))
-            .expect("row is shown");
+        let start = html.find(&format!(">{slug}</a>")).expect("row is shown");
         let end = html[start..].find("</li>").map_or(html.len(), |end| start + end);
         html[start..end].to_string()
     };

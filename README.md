@@ -51,6 +51,10 @@ Without a token, GitHub allows 60 API requests an hour, which runs out at around
 GITHUB_TOKEN=github_pat_...
 ```
 
+### Repository pages
+
+Each repository's name on `/releases` links to its own page at `/repositories/{id}`, which lists its 10 most recent releases with their dates, links to GitHub, pre-release labels and release notes. Like the latest releases, the list is cached for 5 minutes, and removing a repository clears it.
+
 ### Atom feed
 
 `/releases.atom` is an Atom feed of each watched repository's latest release, newest first, with the release notes as each entry's content. It's public, like `/releases`, and the page links to it so feed readers can find it.

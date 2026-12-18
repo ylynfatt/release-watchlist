@@ -1,0 +1,58 @@
+{% extends "layouts.watchlist" %}
+
+{% block title %}{{ repo }}{% endblock %}
+
+{% block content %}
+        <nav class="topbar">
+            <a class="back-link" href="/releases">← Back to the watchlist</a>
+        </nav>
+
+        {% set owner = (repo|split("/")|first) %}
+        <header class="repo-header">
+            <img class="avatar large" src="https://github.com/{{ owner }}.png?size=112" alt="" loading="lazy">
+            <div>
+                <p class="eyebrow">Recent releases</p>
+                <h1>{{ repo }}</h1>
+                <p class="lede"><a href="https://github.com/{{ repo }}">View on GitHub</a></p>
+            </div>
+        </header>
+
+        {% if releases is none %}
+        <p class="empty">We couldn't load this repository's releases from GitHub. Try again in a moment.</p>
+        {% elif not releases %}
+        <p class="empty">This repository hasn't published any releases yet.</p>
+        {% else %}
+        <ul class="list">
+            {% for row in releases %}
+            <li class="row">
+                <div>
+                    <p class="repo-name">
+                        {{ row.release.tag_name }}
+                        {% if row.release.prerelease %}<span class="badge-pre">Pre-release</span>{% endif %}
+                        {% if row.is_new %}<span class="badge-new" title="Released in the last 7 days">New</span>{% endif %}
+                    </p>
+                    <p class="meta">
+                        Released
+                        <time datetime="{{ row.release.published_at }}" title="{{ row.release.published_at|date('%b %-d, %Y at %H:%M UTC') }}">{{ row.release.published_at|date('%b %-d, %Y') }}</time>
+                        · {{ row.release.published_at|for_humans }}
+                    </p>
+                </div>
+
+                <div class="actions">
+                    <a class="tag" href="{{ row.release.html_url }}">View on GitHub</a>
+                </div>
+
+                {% if row.notes_html %}
+                <details class="notes">
+                    <summary>Release notes</summary>
+                    {# Rendered from Markdown with raw HTML escaped, so it's safe to output. #}
+                    <div class="notes-body">{{ row.notes_html|safe }}</div>
+                </details>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
+        <footer>Data from GitHub · refreshed every 5 minutes · <a href="/releases.atom">Atom feed</a></footer>
+{% endblock %}

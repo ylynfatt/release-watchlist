@@ -87,8 +87,40 @@ pub async fn store(Valid(input): Valid<StoreRepository>) -> laravel::Result<Redi
     Ok(Redirect::to("/releases").with("success", format!("Now watching {}.", input.slug)))
 }
 
+#[derive(Serialize)]
+struct ReleaseRow {
+    release: Release,
+    is_new: bool,
+    notes_html: Option<String>,
+}
+
+pub async fn show(auth: Auth<User>, repository: WatchedRepository) -> laravel::Result<View> {
+    let user = auth.user().await?;
+    let new_since = laravel::now().minus(7.days()).timestamp();
+
+    let releases = match github::recent_releases(&repository.slug).await {
+        Ok(releases) => Some(
+            releases
+                .into_iter()
+                .map(|release| ReleaseRow {
+                    is_new: release.published_at >= new_since,
+                    notes_html: release.notes_html(),
+                    release,
+                })
+                .collect::<Vec<_>>(),
+        ),
+        Err(error) => {
+            tracing::warn!(repo = %repository.slug, error = %error, "Could not load GitHub releases");
+            None
+        }
+    };
+
+    Ok(view("repository", data! { repo => repository.slug, releases, user }))
+}
+
 pub async fn destroy(repository: WatchedRepository) -> laravel::Result<Redirect> {
     laravel::cache::forget(&github::release_cache_key(&repository.slug)).await?;
+    laravel::cache::forget(&github::recent_releases_cache_key(&repository.slug)).await?;
     repository.delete().await?;
 
     Ok(Redirect::to("/releases"))

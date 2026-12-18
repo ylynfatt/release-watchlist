@@ -12,6 +12,8 @@ pub struct Release {
     pub tag_name: String,
     pub published_at: Timestamp,
     pub html_url: String,
+    #[serde(default)]
+    pub prerelease: bool,
     /// The release notes, in GitHub-flavoured Markdown.
     #[serde(default)]
     pub body: Option<String>,
@@ -51,6 +53,10 @@ pub fn release_cache_key(repo: &str) -> String {
     format!("watchlist:release:{repo}")
 }
 
+pub fn recent_releases_cache_key(repo: &str) -> String {
+    format!("watchlist:releases:{repo}")
+}
+
 /// The repository's latest release, cached for 5 minutes.
 pub async fn latest_release(repo: &str) -> laravel::Result<Release> {
     laravel::cache::remember(&release_cache_key(repo), 5.minutes(), async || {
@@ -60,6 +66,19 @@ pub async fn latest_release(repo: &str) -> laravel::Result<Release> {
             .json()?;
 
         Ok(release)
+    })
+    .await
+}
+
+/// The repository's 10 most recent releases, newest first, cached for 5 minutes.
+pub async fn recent_releases(repo: &str) -> laravel::Result<Vec<Release>> {
+    laravel::cache::remember(&recent_releases_cache_key(repo), 5.minutes(), async || {
+        let releases = get(&format!("/repos/{repo}/releases?per_page=10"))
+            .ensure_successful()
+            .await?
+            .json()?;
+
+        Ok(releases)
     })
     .await
 }
