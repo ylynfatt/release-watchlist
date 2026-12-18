@@ -28,10 +28,11 @@ Leave out `--name` or `--email` and the command asks for them. It always asks fo
 
 ### Adding a repository
 
-Once signed in, the form at the top of `/releases` adds a GitHub repository to the watchlist. Enter it as `owner/repo`, for example `laravel/rust`, and choose **Add repository**.
+Once signed in, the form at the top of `/releases` adds a GitHub repository to the watchlist. Enter it as `owner/repo`, for example `laravel/rust`, and choose **Add repository**. A note under the form confirms it, for example "Now watching laravel/rust."
 
 - Only the `owner/repo` form is accepted. A bare owner, a full GitHub URL, or a name ending in `/.` or `/..` is sent back with an error under the field.
-- The name is lower-cased before it's saved, so `Laravel/Rust` and `laravel/rust` are the same repository. Adding a repository that's already on the list does nothing.
+- The name is lower-cased before it's saved, so `Laravel/Rust` and `laravel/rust` are the same repository. Adding a repository that's already on the list doesn't add it again; a note under the form says you're already watching it.
+- Before saving, the app checks with GitHub that the repository exists. If GitHub says it doesn't, or it's private and the token can't see it, the form shows "We couldn't find that repository on GitHub." If GitHub can't be reached or answers with an error (including a rate limit), the repository isn't saved and the form asks you to try again, so nothing unverified ends up on the list.
 - Repositories are stored in the `watched_repositories` table and listed alphabetically.
 
 ### Removing a repository

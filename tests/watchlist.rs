@@ -54,6 +54,7 @@ async fn the_watchlist_shows_releases_when_one_request_fails(app: Application) -
 async fn a_repository_can_be_added_to_the_watchlist(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let http = client::fake()
+        .with("api.github.com/repos/spatie/laravel-medialibrary-rust", 200)
         .with(
             "api.github.com/repos/spatie/laravel-medialibrary-rust/releases/latest",
             json!({
@@ -67,8 +68,11 @@ async fn a_repository_can_be_added_to_the_watchlist(app: Application) -> laravel
     app.post("/repositories")
         .acting_as(&user)
         .form([("slug", "Spatie/laravel-medialibrary-rust")])
+        .follow_redirects()
         .await
-        .assert_redirect_to("/releases");
+        .assert_ok()
+        .assert_see(r#"<p class="field-note success" role="status">Now watching spatie/laravel-medialibrary-rust.</p>"#)
+        .assert_see("v0.1.7");
 
     app.assert_database_has(
         "watched_repositories",
@@ -76,13 +80,8 @@ async fn a_repository_can_be_added_to_the_watchlist(app: Application) -> laravel
     )
     .await;
 
-    app.get("/releases")
-        .await
-        .assert_ok()
-        .assert_see("spatie/laravel-medialibrary-rust")
-        .assert_see("v0.1.7");
-
-    http.assert_sent_count(1);
+    http.assert_sent(|request| request.url() == "https://api.github.com/repos/spatie/laravel-medialibrary-rust");
+    http.assert_sent_count(2);
 
     Ok(())
 }
@@ -90,15 +89,46 @@ async fn a_repository_can_be_added_to_the_watchlist(app: Application) -> laravel
 #[laravel::test]
 async fn adding_a_watched_repository_again_does_not_duplicate_it(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    for slug in ["laravel/rust", "Laravel/Rust"] {
-        app.post("/repositories")
-            .acting_as(&user)
-            .form([("slug", slug)])
-            .await
-            .assert_redirect_to("/releases");
-    }
+    let http = client::fake()
+        .with("api.github.com/repos/laravel/rust", 200)
+        .prevent_stray_requests();
+
+    app.post("/repositories")
+        .acting_as(&user)
+        .form([("slug", "laravel/rust")])
+        .await
+        .assert_redirect_to("/releases")
+        .assert_session_has("success", "Now watching laravel/rust.");
+
+    app.post("/repositories")
+        .acting_as(&user)
+        .form([("slug", "Laravel/Rust")])
+        .await
+        .assert_redirect_to("/releases")
+        .assert_session_has("info", "You're already watching laravel/rust.");
 
     app.assert_database_count("watched_repositories", 1).await;
+    http.assert_sent_count(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_already_watched_notice_is_shown_on_the_watchlist(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(WatchedRepository { slug: "laravel/rust" }).await?;
+    let _http = client::fake()
+        .with("api.github.com/repos/laravel/rust/releases/latest", 404)
+        .prevent_stray_requests();
+
+    app.post("/repositories")
+        .acting_as(&user)
+        .form([("slug", "laravel/rust")])
+        .follow_redirects()
+        .await
+        .assert_ok()
+        .assert_see(r#"<p class="field-note info" role="status">"#)
+        .assert_see("already watching laravel/rust.");
 
     Ok(())
 }
@@ -106,6 +136,7 @@ async fn adding_a_watched_repository_again_does_not_duplicate_it(app: Applicatio
 #[laravel::test]
 async fn repositories_must_be_an_owner_and_name(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
+    let http = client::fake().prevent_stray_requests();
     for slug in ["", "laravel", "laravel/..", "https://github.com/laravel/rust"] {
         app.post("/repositories")
             .acting_as(&user)
@@ -116,6 +147,7 @@ async fn repositories_must_be_an_owner_and_name(app: Application) -> laravel::Re
     }
 
     app.assert_database_empty("watched_repositories").await;
+    http.assert_nothing_sent();
 
     Ok(())
 }
@@ -134,6 +166,7 @@ async fn view_watchlist_of_one(app: &Application) -> laravel::Result<client::Htt
     create!(WatchedRepository { slug: "laravel/rust" }).await?;
 
     let http = client::fake()
+        .with("api.github.com/repos/laravel/rust", 200)
         .with(
             "api.github.com/repos/laravel/rust/releases/latest",
             json!({
@@ -232,7 +265,7 @@ async fn a_removed_repository_is_fetched_fresh_when_added_again(app: Application
         .assert_redirect_to("/releases");
     app.get("/releases").await.assert_ok().assert_see("v0.3.0");
 
-    http.assert_sent_count(2);
+    http.assert_sent_count(3);
 
     Ok(())
 }
@@ -313,6 +346,85 @@ async fn releases_for_more_repositories_than_run_at_once_keep_their_order(app: A
     app.get("/releases").await.assert_ok().assert_see_in_order(&expected);
 
     http.assert_sent_count(10);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn repositories_that_do_not_exist_on_github_are_refused(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake()
+        .with("api.github.com/repos/laravel/does-not-exist", 404)
+        .prevent_stray_requests();
+
+    app.post("/repositories")
+        .acting_as(&user)
+        .from("/releases")
+        .form([("slug", "laravel/does-not-exist")])
+        .await
+        .assert_redirect_back_with_errors(&["slug"])
+        .assert_session_has_input("slug", "laravel/does-not-exist");
+
+    app.assert_database_empty("watched_repositories").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_not_found_message_is_shown_on_the_watchlist(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake()
+        .with("api.github.com/repos/laravel/does-not-exist", 404)
+        .prevent_stray_requests();
+
+    app.post("/repositories")
+        .acting_as(&user)
+        .from("/releases")
+        .form([("slug", "laravel/does-not-exist")])
+        .follow_redirects()
+        .await
+        .assert_ok()
+        .assert_see("find that repository on GitHub.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn repositories_are_refused_when_github_cannot_be_reached(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for failure in [client::failed_connection(), 503.into(), 403.into()] {
+        let _http = client::fake()
+            .with("api.github.com/repos/laravel/rust", failure)
+            .prevent_stray_requests();
+
+        app.post("/repositories")
+            .acting_as(&user)
+            .from("/releases")
+            .form([("slug", "laravel/rust")])
+            .await
+            .assert_redirect_back_with_errors(&["slug"]);
+    }
+
+    app.assert_database_empty("watched_repositories").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_github_token)]
+async fn the_existence_check_uses_the_configured_token(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let http = client::fake()
+        .with("api.github.com/repos/laravel/rust", 200)
+        .prevent_stray_requests();
+
+    app.post("/repositories")
+        .acting_as(&user)
+        .form([("slug", "laravel/rust")])
+        .await
+        .assert_redirect_to("/releases");
+
+    http.assert_sent(|request| request.has_header("authorization", "Bearer secret-token"));
 
     Ok(())
 }
