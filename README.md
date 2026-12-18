@@ -49,13 +49,26 @@ Without a token, GitHub allows 60 API requests an hour, which runs out at around
 GITHUB_TOKEN=github_pat_...
 ```
 
+### Release notifications
+
+Every 15 minutes, a scheduled task checks each watched repository and emails every user when its latest release has a new tag. Each release is announced once. The first check of a newly added repository only records its current release, so adding a repository doesn't announce a release that was already out.
+
+The emails go on the queue, so two processes need to run:
+
+```sh
+laravel schedule:work   # runs scheduled tasks; on a server, run `schedule:run` from cron every minute
+laravel queue:work      # sends the queued emails
+```
+
+Locally, `MAIL_MAILER=log` writes the emails to the log instead of sending them.
+
 ### Running the tests
 
 ```sh
-cargo test --test watchlist
+cargo test
 ```
 
-The tests fake GitHub's responses, so they don't need network access.
+The tests fake GitHub's responses and the notifications, so they don't need network access or send real email.
 
 ## About Laravel
 

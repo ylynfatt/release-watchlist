@@ -1,23 +1,13 @@
 use laravel::auth::Auth;
-use laravel::config::Section;
-use laravel::http::client::{self, PendingRequest};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
-use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use laravel::view::View;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-use crate::config::services::GitHub;
+use crate::github::{self, Release};
 use crate::models::{User, WatchedRepository};
-
-#[derive(Deserialize, Serialize)]
-struct Release {
-    tag_name: String,
-    published_at: Timestamp,
-    html_url: String,
-}
 
 #[derive(Serialize)]
 struct WatchlistRow {
@@ -27,37 +17,8 @@ struct WatchlistRow {
     is_new: bool,
 }
 
-fn release_cache_key(repo: &str) -> String {
-    format!("watchlist:release:{repo}")
-}
-
-fn github_get(github: &GitHub, path: &str) -> PendingRequest {
-    let request = client::get(format!("https://api.github.com{path}"))
-        .accept("application/vnd.github+json")
-        .timeout(3.seconds());
-
-    match github.token.as_deref().filter(|token| !token.is_empty()) {
-        Some(token) => request.token(token),
-        None => request,
-    }
-}
-
-async fn latest_release(github: &GitHub, repo: &str) -> laravel::Result<Release> {
-    let key = release_cache_key(repo);
-
-    laravel::cache::remember(&key, 5.minutes(), async || {
-        let release = github_get(github, &format!("/repos/{repo}/releases/latest"))
-            .ensure_successful()
-            .await?
-            .json()?;
-
-        Ok(release)
-    })
-    .await
-}
-
 #[laravel::auth::page(home)]
-pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result<View> {
+pub async fn index(auth: Auth<User>) -> laravel::Result<View> {
     let user = auth.user().await?;
     let repos = WatchedRepository::query()
         .order_by(WatchedRepository::slug)
@@ -66,7 +27,7 @@ pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result
     let new_since = laravel::now().minus(7.days()).timestamp();
     // GitHub discourages bursts of simultaneous requests, so only a few run at once.
     let rows = task::map(repos, 8, async |repo| {
-        let release = match latest_release(&github, &repo.slug).await {
+        let release = match github::latest_release(&repo.slug).await {
             Ok(release) => Some(release),
             Err(error) => {
                 tracing::warn!(repo = %repo.slug, error = %error, "Could not load GitHub release");
@@ -98,7 +59,7 @@ pub struct StoreRepository {
     slug: String,
 }
 
-pub async fn store(github: Section<GitHub>, Valid(input): Valid<StoreRepository>) -> laravel::Result<Redirect> {
+pub async fn store(Valid(input): Valid<StoreRepository>) -> laravel::Result<Redirect> {
     let already_watched = WatchedRepository::query()
         .filter(WatchedRepository::slug.eq(&input.slug))
         .exists()
@@ -108,7 +69,7 @@ pub async fn store(github: Section<GitHub>, Valid(input): Valid<StoreRepository>
         return Ok(Redirect::to("/releases").with("info", format!("You're already watching {}.", input.slug)));
     }
 
-    let status = github_get(&github, &format!("/repos/{}", input.slug))
+    let status = github::get(&format!("/repos/{}", input.slug))
         .await
         .map(|response| response.status());
 
@@ -134,7 +95,7 @@ pub async fn store(github: Section<GitHub>, Valid(input): Valid<StoreRepository>
 }
 
 pub async fn destroy(repository: WatchedRepository) -> laravel::Result<Redirect> {
-    laravel::cache::forget(&release_cache_key(&repository.slug)).await?;
+    laravel::cache::forget(&github::release_cache_key(&repository.slug)).await?;
     repository.delete().await?;
 
     Ok(Redirect::to("/releases"))

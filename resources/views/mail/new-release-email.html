@@ -1,0 +1,16 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ repo }} {{ tag }} is out</h1>
+    <p>Hi {{ name }},</p>
+    <p>{{ repo }}, one of the repositories on your release watchlist, just published {{ tag }}.</p>
+
+    {{ mail.button("View the release", url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        You're getting this because you have an account on the release watchlist at {{ app_url }}.
+    {% endcall %}
+{% endblock %}
