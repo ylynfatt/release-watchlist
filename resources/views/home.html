@@ -1,0 +1,76 @@
+{% extends "layouts.watchlist" %}
+
+{% block title %}Home{% endblock %}
+
+{% block content %}
+        <nav class="topbar">
+            {% if user %}
+            <span>Signed in as {{ user.name }}</span>
+            <form method="POST" action="/logout">
+                {{ csrf_field() }}
+                <button class="link-button" type="submit">Sign out</button>
+            </form>
+            {% else %}
+            <a href="/login">Sign in</a>
+            {% endif %}
+        </nav>
+
+        <header class="hero">
+            <p class="eyebrow">Release Watchlist</p>
+            <h1>Laravel for Rust</h1>
+            <p class="lede">Keep track of new releases across the packages we follow, all in one place.</p>
+
+            <div class="hero-actions">
+                <a class="button" href="/releases">View the watchlist</a>
+                <a class="button secondary" href="/releases.atom">Atom feed</a>
+            </div>
+        </header>
+
+        <dl class="stats">
+            <div>
+                <dt>Repositories watched</dt>
+                <dd>{{ repo_count }}</dd>
+            </div>
+            <div>
+                <dt>Checked for new releases</dt>
+                <dd>Every 15 min</dd>
+            </div>
+        </dl>
+
+        <section aria-labelledby="latest-heading">
+            <h2 class="section-heading" id="latest-heading">Latest releases</h2>
+
+            {% if latest %}
+            <ul class="list">
+                {% for entry in latest %}
+                {% set owner = (entry.repo|split("/")|first) %}
+                <li class="row">
+                    <div class="repo">
+                        <img class="avatar" src="https://github.com/{{ owner }}.png?size=72" alt="" loading="lazy">
+                        <div>
+                            <p class="repo-name">
+                                <a href="/repositories/{{ entry.id }}">{{ entry.repo }}</a>
+                                {% if entry.is_new %}<span class="badge-new" title="Released in the last 7 days">New</span>{% endif %}
+                            </p>
+                            <p class="meta">
+                                Released
+                                <time datetime="{{ entry.release.published_at }}" title="{{ entry.release.published_at|date('%b %-d, %Y at %H:%M UTC') }}">{{ entry.release.published_at|for_humans }}</time>
+                            </p>
+                        </div>
+                    </div>
+
+                    <a class="tag" href="{{ entry.release.html_url }}">
+                        <span class="dot"></span>{{ entry.release.tag_name }}
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% elif repo_count == 0 %}
+            <p class="empty">Nothing is being watched yet.{% if user %} <a href="/releases">Add a repository</a> to get started.{% endif %}</p>
+            {% else %}
+            <p class="empty">We couldn't load the latest releases from GitHub. Try again in a moment.</p>
+            {% endif %}
+        </section>
+
+        <footer>Data from GitHub · refreshed every 5 minutes</footer>
+{% endblock %}
