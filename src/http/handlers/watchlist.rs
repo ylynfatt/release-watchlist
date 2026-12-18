@@ -1,7 +1,6 @@
 use laravel::auth::Auth;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::task;
 use laravel::validation::invalid;
 use laravel::view::View;
 use serde::Serialize;
@@ -25,32 +24,22 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<View> {
         .order_by(WatchedRepository::slug)
         .get()
         .await?;
+    let releases = github::latest_releases(&repos).await?;
     let new_since = laravel::now().minus(7.days()).timestamp();
-    // GitHub discourages bursts of simultaneous requests, so only a few run at once.
-    let rows = task::map(repos, 8, async |repo| {
-        let release = match github::latest_release(&repo.slug).await {
-            Ok(release) => Some(release),
-            Err(error) => {
-                tracing::warn!(repo = %repo.slug, error = %error, "Could not load GitHub release");
-                None
-            }
-        };
 
-        let is_new = release
-            .as_ref()
-            .is_some_and(|release| release.published_at >= new_since);
-
-        let notes_html = release.as_ref().and_then(Release::notes_html);
-
-        Ok::<_, laravel::Error>(WatchlistRow {
+    let rows: Vec<WatchlistRow> = repos
+        .into_iter()
+        .zip(releases)
+        .map(|(repo, release)| WatchlistRow {
             id: repo.id,
             repo: repo.slug,
+            is_new: release
+                .as_ref()
+                .is_some_and(|release| release.published_at >= new_since),
+            notes_html: release.as_ref().and_then(Release::notes_html),
             release,
-            is_new,
-            notes_html,
         })
-    })
-    .await?;
+        .collect();
 
     Ok(view("release-watchlist", data! { rows, user }))
 }

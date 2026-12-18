@@ -1,9 +1,11 @@
 use laravel::http::client::{self, PendingRequest};
 use laravel::prelude::*;
+use laravel::task;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::config::services::GitHub;
+use crate::models::WatchedRepository;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Release {
@@ -58,6 +60,21 @@ pub async fn latest_release(repo: &str) -> laravel::Result<Release> {
             .json()?;
 
         Ok(release)
+    })
+    .await
+}
+
+/// Each repository's latest release, in the same order, or `None` where it couldn't be loaded.
+pub async fn latest_releases(repositories: &[WatchedRepository]) -> laravel::Result<Vec<Option<Release>>> {
+    // GitHub discourages bursts of simultaneous requests, so only a few run at once.
+    task::map(repositories, 8, async |repository| {
+        Ok(match latest_release(&repository.slug).await {
+            Ok(release) => Some(release),
+            Err(error) => {
+                tracing::warn!(repo = %repository.slug, error = %error, "Could not load GitHub release");
+                None
+            }
+        })
     })
     .await
 }

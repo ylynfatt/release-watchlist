@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+    <id>{{ feed_url }}</id>
+    <title>Release Watchlist</title>
+    <subtitle>The latest release of each repository on the watchlist.</subtitle>
+    <updated>{{ updated }}</updated>
+    <link rel="self" type="application/atom+xml" href="{{ feed_url }}"/>
+    <link rel="alternate" type="text/html" href="{{ page_url }}"/>
+    {% for entry in entries %}
+    <entry>
+        <id>{{ entry.release.html_url }}</id>
+        <title>{{ entry.repo }} {{ entry.release.tag_name }}</title>
+        <updated>{{ entry.release.published_at }}</updated>
+        <published>{{ entry.release.published_at }}</published>
+        <link rel="alternate" type="text/html" href="{{ entry.release.html_url }}"/>
+        <author>
+            <name>{{ entry.owner }}</name>
+            <uri>https://github.com/{{ entry.owner }}</uri>
+        </author>
+        {% if entry.notes_html %}
+        {# The template escapes the notes' HTML, which is how Atom carries type="html" content. #}
+        <content type="html">{{ entry.notes_html }}</content>
+        {% endif %}
+    </entry>
+    {% endfor %}
+</feed>
