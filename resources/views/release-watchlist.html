@@ -48,6 +48,7 @@
                     <div>
                         <p class="repo-name">
                             <a href="https://github.com/{{ row.repo }}">{{ row.repo }}</a>
+                            {% if row.is_new %}<span class="badge-new" title="Released in the last 7 days">New</span>{% endif %}
                         </p>
                         {% if row.release %}
                         <p class="meta">
