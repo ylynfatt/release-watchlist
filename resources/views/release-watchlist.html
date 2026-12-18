@@ -82,6 +82,14 @@
                     </form>
                     {% endif %}
                 </div>
+
+                {% if row.notes_html %}
+                <details class="notes">
+                    <summary>Release notes</summary>
+                    {# Rendered from Markdown with raw HTML escaped, so it's safe to output. #}
+                    <div class="notes-body">{{ row.notes_html|safe }}</div>
+                </details>
+                {% endif %}
             </li>
             {% endfor %}
         </ul>

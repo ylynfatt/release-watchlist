@@ -15,6 +15,7 @@ struct WatchlistRow {
     repo: String,
     release: Option<Release>,
     is_new: bool,
+    notes_html: Option<String>,
 }
 
 #[laravel::auth::page(home)]
@@ -39,11 +40,14 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<View> {
             .as_ref()
             .is_some_and(|release| release.published_at >= new_since);
 
+        let notes_html = release.as_ref().and_then(Release::notes_html);
+
         Ok::<_, laravel::Error>(WatchlistRow {
             id: repo.id,
             repo: repo.slug,
             release,
             is_new,
+            notes_html,
         })
     })
     .await?;

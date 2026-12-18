@@ -43,6 +43,8 @@ Each row has a **×** button that stops watching that repository. It deletes the
 
 For each repository the page asks the GitHub API for the latest release and caches the answer for 5 minutes. If GitHub can't be reached, or the repository has no releases, its row shows "Release unavailable" and the other rows still load.
 
+Releases with notes have a collapsed **Release notes** section under the row. The notes come from the same GitHub response and are rendered from Markdown with any raw HTML escaped and unsafe links such as `javascript:` removed.
+
 Without a token, GitHub allows 60 API requests an hour, which runs out at around 5 watched repositories. To raise the limit to 5,000 requests an hour, create a [personal access token](https://github.com/settings/personal-access-tokens) (no extra permissions are needed for public repositories) and add it to `.env`:
 
 ```sh
