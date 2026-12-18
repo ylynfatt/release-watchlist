@@ -4,6 +4,10 @@
 
 This app shows the latest GitHub release for each repository on a watchlist. Visit `/releases` to see the list.
 
+### Home page
+
+The home page at `/` explains what the app does and shows how many repositories are watched. It also lists the 3 newest releases across the watchlist, marking any from the last 7 days as **New**, and links to the full watchlist and the Atom feed. It loads releases through the same 5-minute cache as the watchlist.
+
 ### Signing in
 
 Anyone can view `/releases`, but only signed-in users can add or remove repositories. Guests see the list without the form or the remove buttons, and a **Sign in** link at the top of the page goes to `/login`. Failed sign-in attempts are limited to 5 a minute per email and IP address.
