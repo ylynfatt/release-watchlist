@@ -1,20 +1,13 @@
 use laravel::auth::Auth;
 use laravel::config::Section;
-use laravel::http::client;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::view::View;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::config::services::GitHub;
+use crate::github::{self, Release};
 use crate::models::{User, WatchedRepository};
-
-#[derive(Deserialize, Serialize)]
-struct Release {
-    tag_name: String,
-    published_at: String,
-    html_url: String,
-}
 
 #[derive(Serialize)]
 struct WatchlistRow {
@@ -28,22 +21,8 @@ fn release_cache_key(repo: &str) -> String {
 }
 
 async fn latest_release(github: &GitHub, repo: &str) -> laravel::Result<Release> {
-    let key = release_cache_key(repo);
-
-    laravel::cache::remember(&key, 5.minutes(), async || {
-        let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-        let mut request = client::get(url)
-            .accept("application/vnd.github+json")
-            .timeout(3.seconds())
-            .ensure_successful();
-
-        if let Some(token) = github.token.as_deref().filter(|token| !token.is_empty()) {
-            request = request.token(token);
-        }
-
-        let release = request.await?.json()?;
-
-        Ok(release)
+    laravel::cache::remember(&release_cache_key(repo), 5.minutes(), async || {
+        github::fetch_release(github, repo).await
     })
     .await
 }

@@ -48,10 +48,22 @@ Without a token, GitHub allows 60 API requests an hour, which runs out at around
 GITHUB_TOKEN=github_pat_...
 ```
 
+### Part 4 release alerts
+
+Set `WATCHLIST_ALERT_EMAIL` in `.env` to a user in your watchlist database, and keep `MAIL_MAILER=log` to preview mail locally. For a fresh SQLite database, run `laravel migrate`, `laravel db:seed` for the local test account, and `laravel db:seed watchlist` for the starter repos.
+
+```sh
+RUST_LOG=info laravel watchlist:check-releases
+laravel schedule:list
+RUST_LOG=info laravel schedule:work
+```
+
+The first successful check records the latest tag. A later check logs an email when that tag changes. Keep `CACHE_STORE=database` so scheduled runs share an overlap lock.
+
 ### Running the tests
 
 ```sh
-cargo test --test watchlist
+cargo test --test watchlist --test release_notifications
 ```
 
 The tests fake GitHub's responses, so they don't need network access.

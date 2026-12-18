@@ -12,3 +12,9 @@ pub struct GitHub {
     #[env("GITHUB_TOKEN")]
     pub token: Option<String>,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct ReleaseAlerts {
+    #[env("WATCHLIST_ALERT_EMAIL")]
+    pub email: Option<String>,
+}

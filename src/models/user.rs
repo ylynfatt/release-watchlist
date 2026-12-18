@@ -18,6 +18,12 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+impl laravel::notification::ReceivesMail for User {
+    fn mail_address(&self) -> Option<laravel::mail::Address> {
+        Some(laravel::mail::Address::new(&self.email).with_name(&self.name))
+    }
+}
+
 #[factory(User)]
 pub struct UserFactory;
 
