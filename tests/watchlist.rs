@@ -428,3 +428,53 @@ async fn the_existence_check_uses_the_configured_token(app: Application) -> lara
 
     Ok(())
 }
+
+#[laravel::test]
+async fn releases_from_the_last_seven_days_are_marked_new(app: Application) -> laravel::Result<()> {
+    app.travel_to("2026-12-18T12:00:00Z".parse::<laravel::time::Timestamp>()?);
+
+    let releases = [
+        ("owner/fresh", "2026-12-16T09:00:00Z"),
+        ("owner/one-week", "2026-12-11T12:00:00Z"),
+        ("owner/stale", "2026-12-11T11:59:59Z"),
+    ];
+    let mut http = client::fake();
+    for (slug, published_at) in releases {
+        create!(WatchedRepository { slug }).await?;
+        http = http.with(
+            &format!("api.github.com/repos/{slug}/releases/latest"),
+            json!({
+                "tag_name": "v1.0.0",
+                "published_at": published_at,
+                "html_url": format!("https://github.com/{slug}/releases/tag/v1.0.0")
+            }),
+        );
+    }
+    let _http = http.prevent_stray_requests();
+
+    let response = app.get("/releases").await;
+    let html = response.assert_ok().text();
+    let row = |slug: &str| {
+        let start = html
+            .find(&format!(r#"href="https://github.com/{slug}""#))
+            .expect("row is shown");
+        let end = html[start..].find("</li>").map_or(html.len(), |end| start + end);
+        html[start..end].to_string()
+    };
+
+    assert!(
+        row("owner/fresh").contains(r#"class="badge-new""#),
+        "a release 2 days old is new"
+    );
+    assert!(
+        row("owner/one-week").contains(r#"class="badge-new""#),
+        "a release exactly 7 days old is new"
+    );
+    assert!(
+        !row("owner/stale").contains(r#"class="badge-new""#),
+        "a release just over 7 days old isn't new"
+    );
+    response.assert_see(r#"datetime="2026-12-16T09:00:00Z""#);
+
+    Ok(())
+}

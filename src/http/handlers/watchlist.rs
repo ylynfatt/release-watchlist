@@ -4,6 +4,7 @@ use laravel::http::client::{self, PendingRequest};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
+use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use laravel::view::View;
 use serde::{Deserialize, Serialize};
@@ -14,7 +15,7 @@ use crate::models::{User, WatchedRepository};
 #[derive(Deserialize, Serialize)]
 struct Release {
     tag_name: String,
-    published_at: String,
+    published_at: Timestamp,
     html_url: String,
 }
 
@@ -23,6 +24,7 @@ struct WatchlistRow {
     id: u64,
     repo: String,
     release: Option<Release>,
+    is_new: bool,
 }
 
 fn release_cache_key(repo: &str) -> String {
@@ -61,6 +63,7 @@ pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result
         .order_by(WatchedRepository::slug)
         .get()
         .await?;
+    let new_since = laravel::now().minus(7.days()).timestamp();
     // GitHub discourages bursts of simultaneous requests, so only a few run at once.
     let rows = task::map(repos, 8, async |repo| {
         let release = match latest_release(&github, &repo.slug).await {
@@ -71,10 +74,15 @@ pub async fn index(auth: Auth<User>, github: Section<GitHub>) -> laravel::Result
             }
         };
 
+        let is_new = release
+            .as_ref()
+            .is_some_and(|release| release.published_at >= new_since);
+
         Ok::<_, laravel::Error>(WatchlistRow {
             id: repo.id,
             repo: repo.slug,
             release,
+            is_new,
         })
     })
     .await?;
