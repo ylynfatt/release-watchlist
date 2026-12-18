@@ -1,11 +1,12 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{session, watchlist, welcome};
+use crate::http::handlers::{feed, session, watchlist, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route.get("/releases", watchlist::index);
+    route.get("/releases.atom", feed::index);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", session::create);

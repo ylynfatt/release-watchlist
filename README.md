@@ -51,6 +51,10 @@ Without a token, GitHub allows 60 API requests an hour, which runs out at around
 GITHUB_TOKEN=github_pat_...
 ```
 
+### Atom feed
+
+`/releases.atom` is an Atom feed of each watched repository's latest release, newest first, with the release notes as each entry's content. It's public, like `/releases`, and the page links to it so feed readers can find it.
+
 ### Release notifications
 
 Every 15 minutes, a scheduled task checks each watched repository and emails every user when its latest release has a new tag. Each release is announced once. The first check of a newly added repository only records its current release, so adding a repository doesn't announce a release that was already out.

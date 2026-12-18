@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Release Watchlist{% endblock %} · Laravel for Rust</title>
+    <link rel="alternate" type="application/atom+xml" title="Release Watchlist" href="/releases.atom">
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400">
     <style>
@@ -255,6 +256,9 @@
         }
 
         .tag.unavailable .dot { background: var(--muted); }
+
+        footer a { color: inherit; text-underline-offset: 3px; }
+        footer a:hover { color: var(--accent); }
 
         footer {
             margin-top: 1.5rem;
