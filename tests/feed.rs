@@ -12,6 +12,12 @@ fn release(slug: &str, tag: &str, published_at: &str, body: Option<&str>) -> ser
     })
 }
 
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let from = text.find(start).expect("start marker") + start.len();
+    let to = from + text[from..].find(end).expect("end marker");
+    &text[from..to]
+}
+
 #[laravel::test]
 async fn the_feed_lists_each_latest_release_newest_first(app: Application) -> laravel::Result<()> {
     for slug in [
@@ -51,10 +57,15 @@ async fn the_feed_lists_each_latest_release_newest_first(app: Application) -> la
 
     assert!(xml.starts_with(r#"<?xml version="1.0" encoding="utf-8"?>"#));
     assert!(xml.contains(r#"<feed xmlns="http://www.w3.org/2005/Atom">"#));
-    assert!(xml.contains("<id>http://localhost:8000/releases.atom</id>"));
+    // The host comes from APP_URL, which differs between machines, so only its shape is checked.
+    let feed_id = between(&xml, "<id>", "</id>");
     assert!(
-        xml.contains(r#"<link rel="self" type="application/atom+xml" href="http://localhost:8000/releases.atom"/>"#)
+        feed_id.starts_with("http") && feed_id.ends_with("/releases.atom"),
+        "the feed's id is its absolute URL, got {feed_id}"
     );
+    assert!(xml.contains(&format!(
+        r#"<link rel="self" type="application/atom+xml" href="{feed_id}"/>"#
+    )));
     assert!(
         xml.contains("<updated>2026-12-17T08:00:00Z</updated>"),
         "the feed is as fresh as its newest entry"
