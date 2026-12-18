@@ -31,6 +31,10 @@
             </div>
             {% if error("slug") %}
                 <p class="field-error" id="slug-error">{{ error("slug") }}</p>
+            {% elif session("success") %}
+                <p class="field-note success" role="status">{{ session("success") }}</p>
+            {% elif session("info") %}
+                <p class="field-note info" role="status">{{ session("info") }}</p>
             {% endif %}
         </form>
         {% endif %}

@@ -1,9 +1,10 @@
 use laravel::auth::Auth;
 use laravel::config::Section;
-use laravel::http::client;
+use laravel::http::client::{self, PendingRequest};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
+use laravel::validation::invalid;
 use laravel::view::View;
 use serde::{Deserialize, Serialize};
 
@@ -28,21 +29,25 @@ fn release_cache_key(repo: &str) -> String {
     format!("watchlist:release:{repo}")
 }
 
+fn github_get(github: &GitHub, path: &str) -> PendingRequest {
+    let request = client::get(format!("https://api.github.com{path}"))
+        .accept("application/vnd.github+json")
+        .timeout(3.seconds());
+
+    match github.token.as_deref().filter(|token| !token.is_empty()) {
+        Some(token) => request.token(token),
+        None => request,
+    }
+}
+
 async fn latest_release(github: &GitHub, repo: &str) -> laravel::Result<Release> {
     let key = release_cache_key(repo);
 
     laravel::cache::remember(&key, 5.minutes(), async || {
-        let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-        let mut request = client::get(url)
-            .accept("application/vnd.github+json")
-            .timeout(3.seconds())
-            .ensure_successful();
-
-        if let Some(token) = github.token.as_deref().filter(|token| !token.is_empty()) {
-            request = request.token(token);
-        }
-
-        let release = request.await?.json()?;
+        let release = github_get(github, &format!("/repos/{repo}/releases/latest"))
+            .ensure_successful()
+            .await?
+            .json()?;
 
         Ok(release)
     })
@@ -85,14 +90,39 @@ pub struct StoreRepository {
     slug: String,
 }
 
-pub async fn store(Valid(input): Valid<StoreRepository>) -> laravel::Result<Redirect> {
+pub async fn store(github: Section<GitHub>, Valid(input): Valid<StoreRepository>) -> laravel::Result<Redirect> {
+    let already_watched = WatchedRepository::query()
+        .filter(WatchedRepository::slug.eq(&input.slug))
+        .exists()
+        .await?;
+
+    if already_watched {
+        return Ok(Redirect::to("/releases").with("info", format!("You're already watching {}.", input.slug)));
+    }
+
+    let status = github_get(&github, &format!("/repos/{}", input.slug))
+        .await
+        .map(|response| response.status());
+
+    match status {
+        Ok(status) if status.is_success() => {}
+        Ok(status) if status == 404 => {
+            invalid!(slug => "We couldn't find that repository on GitHub.");
+        }
+        outcome => {
+            // Refusing beats saving a repository we couldn't verify; the user can simply retry.
+            tracing::warn!(repo = %input.slug, ?outcome, "Could not check repository on GitHub");
+            invalid!(slug => "We couldn't reach GitHub to check that repository. Try again in a moment.");
+        }
+    }
+
     WatchedRepository::first_or_create(
-        WatchedRepository::slug.eq(input.slug),
+        WatchedRepository::slug.eq(&input.slug),
         create!(WatchedRepository { .. }),
     )
     .await?;
 
-    Ok(Redirect::to("/releases"))
+    Ok(Redirect::to("/releases").with("success", format!("Now watching {}.", input.slug)))
 }
 
 pub async fn destroy(repository: WatchedRepository) -> laravel::Result<Redirect> {
