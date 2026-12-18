@@ -10,6 +10,21 @@ pub struct Release {
     pub tag_name: String,
     pub published_at: Timestamp,
     pub html_url: String,
+    /// The release notes, in GitHub-flavoured Markdown.
+    #[serde(default)]
+    pub body: Option<String>,
+}
+
+impl Release {
+    /// The release notes as HTML, or `None` when there are none.
+    ///
+    /// Raw HTML in the notes is escaped and unsafe link protocols such as
+    /// `javascript:` are removed, so the result is safe to put in a page.
+    pub fn notes_html(&self) -> Option<String> {
+        let body = self.body.as_deref().filter(|body| !body.trim().is_empty())?;
+
+        markdown::to_html_with_options(body, &markdown::Options::gfm()).ok()
+    }
 }
 
 /// A GET request to GitHub's API, authenticated with `GITHUB_TOKEN` when it's set.

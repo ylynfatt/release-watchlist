@@ -478,3 +478,79 @@ async fn releases_from_the_last_seven_days_are_marked_new(app: Application) -> l
 
     Ok(())
 }
+
+async fn watch_with_release_body(body: serde_json::Value) -> laravel::Result<client::HttpFake> {
+    create!(WatchedRepository { slug: "laravel/rust" }).await?;
+
+    let http = client::fake()
+        .with(
+            "api.github.com/repos/laravel/rust/releases/latest",
+            json!({
+                "tag_name": "v0.4.0",
+                "published_at": "2026-12-16T09:00:00Z",
+                "html_url": "https://github.com/laravel/rust/releases/tag/v0.4.0",
+                "body": body
+            }),
+        )
+        .prevent_stray_requests();
+
+    Ok(http)
+}
+
+#[laravel::test]
+async fn release_notes_are_rendered_from_markdown_in_a_collapsed_section(app: Application) -> laravel::Result<()> {
+    let _http = watch_with_release_body(json!(
+        "## Fixed\n\n- **Faster** startup\n- See [the docs](https://laravel.com)"
+    ))
+    .await?;
+
+    let response = app.get("/releases").await;
+    let html = response.assert_ok().text();
+
+    // Checked on the raw body: `assert_see` also matches escaped text, which would hide
+    // notes that were shown as literal tags instead of rendered.
+    assert!(html.contains(r#"<details class="notes">"#), "notes start collapsed");
+    assert!(html.contains("<summary>Release notes</summary>"));
+    assert!(html.contains("<h2>Fixed</h2>"));
+    assert!(html.contains("<strong>Faster</strong> startup"));
+    assert!(html.contains(r#"<a href="https://laravel.com">the docs</a>"#));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn raw_html_and_script_links_in_release_notes_are_neutralised(app: Application) -> laravel::Result<()> {
+    let _http = watch_with_release_body(json!(
+        "<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[click me](javascript:alert(1))"
+    ))
+    .await?;
+
+    let response = app.get("/releases").await;
+    let html = response.assert_ok().text();
+
+    assert!(html.contains(r#"<details class="notes">"#));
+    assert!(!html.contains("<script>"), "raw HTML is escaped");
+    assert!(!html.contains("<img src=x"), "raw HTML is escaped");
+    assert!(!html.contains("href=\"javascript:"), "script links are removed");
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn releases_without_notes_have_no_expander(app: Application) -> laravel::Result<()> {
+    for body in [json!(null), json!(""), json!("  \n ")] {
+        let _http = watch_with_release_body(body).await?;
+
+        app.get("/releases")
+            .await
+            .assert_ok()
+            .assert_see("v0.4.0")
+            .assert_dont_see("Release notes");
+
+        laravel::cache::flush().await?;
+        WatchedRepository::query().delete().await?;
+    }
+
+    Ok(())
+}
