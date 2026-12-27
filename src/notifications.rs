@@ -17,6 +17,7 @@ impl NewRelease {
             repo: self.repo.clone(),
             tag: self.release.tag_name.clone(),
             url: self.release.html_url.clone(),
+            notes_html: self.release.notes_html(),
         }
     }
 }
@@ -28,4 +29,6 @@ pub struct NewReleaseEmail {
     pub repo: String,
     pub tag: String,
     pub url: String,
+    /// Already sanitised by `Release::notes_html`, so the view may output it unescaped.
+    pub notes_html: Option<String>,
 }

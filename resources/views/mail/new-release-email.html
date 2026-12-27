@@ -7,6 +7,11 @@
     <p>{{ repo }}, one of the repositories on your release watchlist, just published {{ tag }}.</p>
 
     {{ mail.button("View the release", url) }}
+
+    {% if notes_html %}
+    <h2>Release notes</h2>
+    {{ notes_html|safe }}
+    {% endif %}
 {% endblock %}
 
 {% block subcopy %}

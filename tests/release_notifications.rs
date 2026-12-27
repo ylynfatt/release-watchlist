@@ -235,3 +235,61 @@ async fn only_the_newest_release_is_announced_when_the_last_tag_is_gone(app: App
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_email_includes_the_release_notes(_app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(WatchedRepository {
+        slug: "laravel/rust",
+        last_notified_tag: Some("v0.3.0"),
+    })
+    .await?;
+    let mut latest = release("laravel/rust", "v0.4.0");
+    latest["body"] = json!("## Added\n\n- **Scoped bindings** for nested routes\n\n<script>alert(1)</script>");
+    let _http = client::fake()
+        .with(
+            LARAVEL_RUST_RELEASES,
+            json!([latest, release("laravel/rust", "v0.3.0")]),
+        )
+        .prevent_stray_requests();
+    let notifications = notification::fake();
+
+    notify_new_releases().await?;
+
+    notifications.assert_sent_to_where::<NewRelease>(&user, |sent| {
+        let email = sent.mail().expect("the notification sends an email");
+        let html = email.html().unwrap_or_default();
+        let text = email.text().unwrap_or_default();
+
+        html.contains("<h2>Release notes</h2>")
+            && html.contains("<strong>Scoped bindings</strong> for nested routes")
+            && !html.contains("<script>")
+            && text.contains("Scoped bindings for nested routes")
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_email_leaves_out_release_notes_when_there_are_none(_app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(WatchedRepository {
+        slug: "laravel/rust",
+        last_notified_tag: Some("v0.3.0"),
+    })
+    .await?;
+    let _http = client::fake()
+        .with(LARAVEL_RUST_RELEASES, releases("laravel/rust", &["v0.4.0", "v0.3.0"]))
+        .prevent_stray_requests();
+    let notifications = notification::fake();
+
+    notify_new_releases().await?;
+
+    notifications.assert_sent_to_where::<NewRelease>(&user, |sent| {
+        sent.mail()
+            .and_then(|email| email.html())
+            .is_some_and(|html| !html.contains("Release notes"))
+    });
+
+    Ok(())
+}
