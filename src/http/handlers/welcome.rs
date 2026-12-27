@@ -41,7 +41,3 @@ pub async fn show(auth: Auth<User>) -> laravel::Result<View> {
 
     Ok(view("home", data! { repo_count, latest, user }))
 }
-
-// pub async fn hello() -> Page {
-
-// }
