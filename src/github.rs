@@ -14,6 +14,9 @@ pub struct Release {
     pub html_url: String,
     #[serde(default)]
     pub prerelease: bool,
+    /// Only listed for tokens with push access to the repository.
+    #[serde(default)]
+    pub draft: bool,
     /// The release notes, in GitHub-flavoured Markdown.
     #[serde(default)]
     pub body: Option<String>,

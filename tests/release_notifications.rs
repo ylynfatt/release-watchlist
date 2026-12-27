@@ -6,6 +6,9 @@ use laravel::model::create;
 use laravel::notification;
 use laravel::testing::prelude::*;
 
+const LARAVEL_RUST_RELEASES: &str = "api.github.com/repos/laravel/rust/releases?per_page=10";
+const PERMISSION_RELEASES: &str = "api.github.com/repos/spatie/laravel-permission-rust/releases?per_page=10";
+
 fn release(slug: &str, tag: &str) -> serde_json::Value {
     json!({
         "tag_name": tag,
@@ -14,15 +17,17 @@ fn release(slug: &str, tag: &str) -> serde_json::Value {
     })
 }
 
+/// A newest-first release list, as GitHub returns it.
+fn releases(slug: &str, tags: &[&str]) -> serde_json::Value {
+    tags.iter().map(|tag| release(slug, tag)).collect()
+}
+
 #[laravel::test]
 async fn the_first_check_records_the_tag_without_notifying(app: Application) -> laravel::Result<()> {
     User::factory().create().await?;
     create!(WatchedRepository { slug: "laravel/rust" }).await?;
     let _http = client::fake()
-        .with(
-            "api.github.com/repos/laravel/rust/releases/latest",
-            release("laravel/rust", "v0.4.0"),
-        )
+        .with(LARAVEL_RUST_RELEASES, releases("laravel/rust", &["v0.4.0", "v0.3.0"]))
         .prevent_stray_requests();
     let notifications = notification::fake();
 
@@ -48,10 +53,7 @@ async fn a_new_tag_emails_every_user_once(app: Application) -> laravel::Result<(
     })
     .await?;
     let _http = client::fake()
-        .with(
-            "api.github.com/repos/laravel/rust/releases/latest",
-            release("laravel/rust", "v0.4.0"),
-        )
+        .with(LARAVEL_RUST_RELEASES, releases("laravel/rust", &["v0.4.0", "v0.3.0"]))
         .prevent_stray_requests();
     let notifications = notification::fake();
 
@@ -86,10 +88,7 @@ async fn each_release_is_only_announced_once(_app: Application) -> laravel::Resu
     })
     .await?;
     let _http = client::fake()
-        .with(
-            "api.github.com/repos/laravel/rust/releases/latest",
-            release("laravel/rust", "v0.4.0"),
-        )
+        .with(LARAVEL_RUST_RELEASES, releases("laravel/rust", &["v0.4.0", "v0.3.0"]))
         .prevent_stray_requests();
     let notifications = notification::fake();
 
@@ -116,10 +115,10 @@ async fn a_failed_lookup_skips_only_that_repository(app: Application) -> laravel
     })
     .await?;
     let _http = client::fake()
-        .with("api.github.com/repos/laravel/rust/releases/latest", 503)
+        .with(LARAVEL_RUST_RELEASES, 503)
         .with(
-            "api.github.com/repos/spatie/laravel-permission-rust/releases/latest",
-            release("spatie/laravel-permission-rust", "v0.1.3"),
+            PERMISSION_RELEASES,
+            releases("spatie/laravel-permission-rust", &["v0.1.3", "v0.1.2"]),
         )
         .prevent_stray_requests();
     let notifications = notification::fake();
@@ -133,6 +132,104 @@ async fn a_failed_lookup_skips_only_that_repository(app: Application) -> laravel
     app.assert_database_has(
         "watched_repositories",
         json!({ "slug": "laravel/rust", "last_notified_tag": "v0.3.0" }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_release_since_the_last_email_is_announced(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(WatchedRepository {
+        slug: "laravel/rust",
+        last_notified_tag: Some("v0.3.0"),
+    })
+    .await?;
+    let _http = client::fake()
+        .with(
+            LARAVEL_RUST_RELEASES,
+            releases("laravel/rust", &["v0.4.1", "v0.4.0", "v0.3.0", "v0.2.0"]),
+        )
+        .prevent_stray_requests();
+    let notifications = notification::fake();
+
+    notify_new_releases().await?;
+
+    notifications.assert_sent_times::<NewRelease>(2);
+    for tag in ["v0.4.0", "v0.4.1"] {
+        notifications.assert_sent_to_where::<NewRelease>(&user, |sent| sent.notification().release.tag_name == tag);
+    }
+    app.assert_database_has(
+        "watched_repositories",
+        json!({ "slug": "laravel/rust", "last_notified_tag": "v0.4.1" }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn prereleases_and_drafts_are_not_announced(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(WatchedRepository {
+        slug: "laravel/rust",
+        last_notified_tag: Some("v0.3.0"),
+    })
+    .await?;
+    let mut draft = release("laravel/rust", "v0.5.0");
+    draft["draft"] = json!(true);
+    let mut beta = release("laravel/rust", "v0.5.0-beta.1");
+    beta["prerelease"] = json!(true);
+    let _http = client::fake()
+        .with(
+            LARAVEL_RUST_RELEASES,
+            json!([
+                draft,
+                beta,
+                release("laravel/rust", "v0.4.0"),
+                release("laravel/rust", "v0.3.0")
+            ]),
+        )
+        .prevent_stray_requests();
+    let notifications = notification::fake();
+
+    notify_new_releases().await?;
+
+    notifications.assert_sent_times::<NewRelease>(1);
+    notifications.assert_sent_to_where::<NewRelease>(&user, |sent| sent.notification().release.tag_name == "v0.4.0");
+    app.assert_database_has(
+        "watched_repositories",
+        json!({ "slug": "laravel/rust", "last_notified_tag": "v0.4.0" }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_newest_release_is_announced_when_the_last_tag_is_gone(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(WatchedRepository {
+        slug: "laravel/rust",
+        last_notified_tag: Some("v0.1.0"),
+    })
+    .await?;
+    let _http = client::fake()
+        .with(
+            LARAVEL_RUST_RELEASES,
+            releases("laravel/rust", &["v0.4.0", "v0.3.0", "v0.2.0"]),
+        )
+        .prevent_stray_requests();
+    let notifications = notification::fake();
+
+    notify_new_releases().await?;
+
+    notifications.assert_sent_times::<NewRelease>(1);
+    notifications.assert_sent_to_where::<NewRelease>(&user, |sent| sent.notification().release.tag_name == "v0.4.0");
+    app.assert_database_has(
+        "watched_repositories",
+        json!({ "slug": "laravel/rust", "last_notified_tag": "v0.4.0" }),
     )
     .await;
 
